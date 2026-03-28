@@ -13,15 +13,6 @@ function getConfig() {
   };
 }
 
-function saveConfig() {
-  const url = document.getElementById('cfgUrl').value.trim();
-  const key = document.getElementById('cfgKey').value.trim();
-  if (!url || !key) return toast('Заполните URL и Key', 'error');
-  localStorage.setItem('sb_url', url);
-  localStorage.setItem('sb_key', key);
-  location.reload();
-}
-
 function initSupabase() {
   const { url, key } = getConfig();
   if (!url || !key) return false;
@@ -38,67 +29,136 @@ function initSupabase() {
 const STATE = { income: [], expenses: [], credits: [] };
 
 // ======================== LOADING ========================
-function showLoading(text = 'Загрузка...') {
+function showLoading(text) {
   const el = document.getElementById('loadingOverlay');
-  el?.classList.remove('hidden');
-  const t = el?.querySelector('.loading-text');
-  if (t) t.textContent = text;
+  if (el) el.classList.remove('hidden');
+  const t = el && el.querySelector('.loading-text');
+  if (t) t.textContent = text || 'Загрузка...';
 }
 function hideLoading() {
-  document.getElementById('loadingOverlay')?.classList.add('hidden');
+  const el = document.getElementById('loadingOverlay');
+  if (el) el.classList.add('hidden');
 }
 
 // ======================== SYNC STATUS ========================
 function setSyncStatus(state) {
   const el = document.getElementById('syncStatus');
   if (!el) return;
-  if (state === 'online')  { el.textContent = '● В сети';    el.className = 'sync-status'; }
+  if (state === 'online')  { el.textContent = '● В сети';         el.className = 'sync-status'; }
   if (state === 'syncing') { el.textContent = '◌ Синхронизация…'; el.className = 'sync-status syncing'; }
-  if (state === 'offline') { el.textContent = '● Не в сети'; el.className = 'sync-status offline'; }
+  if (state === 'offline') { el.textContent = '● Не в сети';      el.className = 'sync-status offline'; }
 }
 
-// ======================== AUTH ========================
-function switchAuthTab(tab, btn) {
-  document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.auth-box .tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('authTab-' + tab)?.classList.add('active');
-  btn.classList.add('active');
+// ======================== AUTH UI ========================
+function showAuthTab(tab) {
+  const loginEl    = document.getElementById('authTab-login');
+  const registerEl = document.getElementById('authTab-register');
+  const btnLogin   = document.getElementById('btnTabLogin');
+  const btnReg     = document.getElementById('btnTabRegister');
+  if (!loginEl || !registerEl) return;
+
+  if (tab === 'login') {
+    loginEl.style.display    = 'block';
+    registerEl.style.display = 'none';
+    if (btnLogin)  btnLogin.classList.add('active');
+    if (btnReg)    btnReg.classList.remove('active');
+  } else {
+    loginEl.style.display    = 'none';
+    registerEl.style.display = 'block';
+    if (btnLogin)  btnLogin.classList.remove('active');
+    if (btnReg)    btnReg.classList.add('active');
+  }
 }
 
+function showConfigPanel() {
+  document.getElementById('authConfig').style.display  = 'block';
+  document.getElementById('authForms').style.display   = 'none';
+  const { url, key } = getConfig();
+  if (url) document.getElementById('cfgUrl').value = url;
+  if (key) document.getElementById('cfgKey').value = key;
+}
+
+function showAuthForms() {
+  document.getElementById('authConfig').style.display = 'none';
+  document.getElementById('authForms').style.display  = 'block';
+  showAuthTab('login');
+}
+
+function saveConfig() {
+  const url = (document.getElementById('cfgUrl').value || '').trim();
+  const key = (document.getElementById('cfgKey').value || '').trim();
+  const errEl = document.getElementById('cfgError');
+  if (errEl) errEl.textContent = '';
+
+  if (!url || !url.startsWith('https://')) {
+    if (errEl) errEl.textContent = 'Введите корректный URL (начинается с https://)';
+    return;
+  }
+  if (!key || key.length < 20) {
+    if (errEl) errEl.textContent = 'Введите Anon Key (длинная строка из Settings → API)';
+    return;
+  }
+
+  localStorage.setItem('sb_url', url);
+  localStorage.setItem('sb_key', key);
+
+  if (initSupabase()) {
+    showAuthForms();
+    setupAuthListeners();
+  } else {
+    if (errEl) errEl.textContent = 'Не удалось подключиться. Проверьте URL и Key.';
+  }
+}
+
+// ======================== AUTH ACTIONS ========================
 async function signIn() {
-  if (!supabase) return toast('Сначала настройте Supabase', 'error');
-  const email = document.getElementById('loginEmail').value.trim();
-  const password = document.getElementById('loginPassword').value;
-  const errEl = document.getElementById('loginError');
-  errEl.textContent = '';
+  if (!supabase) { showConfigPanel(); return; }
+  const email    = (document.getElementById('loginEmail').value    || '').trim();
+  const password =  document.getElementById('loginPassword').value || '';
+  const errEl    =  document.getElementById('loginError');
+  if (errEl) errEl.textContent = '';
 
-  if (!email || !password) { errEl.textContent = 'Заполните все поля'; return; }
+  if (!email || !password) { if (errEl) errEl.textContent = 'Заполните email и пароль'; return; }
+
   showLoading('Вход...');
-
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   hideLoading();
-  if (error) { errEl.textContent = translateAuthError(error.message); return; }
-  // session listener will handle the rest
+  if (error) { if (errEl) errEl.textContent = translateAuthError(error.message); }
 }
 
 async function signUp() {
-  if (!supabase) return toast('Сначала настройте Supabase', 'error');
-  const email = document.getElementById('regEmail').value.trim();
-  const password = document.getElementById('regPassword').value;
-  const password2 = document.getElementById('regPassword2').value;
-  const errEl = document.getElementById('regError');
-  const okEl = document.getElementById('regSuccess');
-  errEl.textContent = ''; okEl.textContent = '';
+  if (!supabase) { showConfigPanel(); return; }
+  const email     = (document.getElementById('regEmail').value     || '').trim();
+  const password  =  document.getElementById('regPassword').value  || '';
+  const password2 =  document.getElementById('regPassword2').value || '';
+  const errEl     =  document.getElementById('regError');
+  const okEl      =  document.getElementById('regSuccess');
+  if (errEl) errEl.textContent = '';
+  if (okEl)  okEl.textContent  = '';
 
-  if (!email || !password) { errEl.textContent = 'Заполните все поля'; return; }
-  if (password !== password2) { errEl.textContent = 'Пароли не совпадают'; return; }
-  if (password.length < 6) { errEl.textContent = 'Пароль минимум 6 символов'; return; }
+  if (!email || !password) { if (errEl) errEl.textContent = 'Заполните все поля'; return; }
+  if (password !== password2) { if (errEl) errEl.textContent = 'Пароли не совпадают'; return; }
+  if (password.length < 6)    { if (errEl) errEl.textContent = 'Пароль минимум 6 символов'; return; }
 
   showLoading('Регистрация...');
-  const { error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({ email, password });
   hideLoading();
-  if (error) { errEl.textContent = translateAuthError(error.message); return; }
-  okEl.textContent = '✓ Аккаунт создан! Проверьте email для подтверждения, затем войдите.';
+
+  if (error) { if (errEl) errEl.textContent = translateAuthError(error.message); return; }
+
+  // Email confirmation OFF → session ready → go straight in
+  if (data && data.session) {
+    currentUser = data.session.user;
+    await bootApp();
+    return;
+  }
+
+  // Email confirmation ON → show instructions
+  if (okEl) okEl.innerHTML =
+    '✓ Письмо отправлено на <strong>' + email + '</strong>.<br>' +
+    'Нажмите ссылку в письме, затем войдите здесь.<br><br>' +
+    '<small style="color:var(--text3)">Не пришло? Проверьте Спам. ' +
+    'Или отключите подтверждение: Supabase → Authentication → Providers → Email → выкл. «Confirm email».</small>';
 }
 
 async function signOut() {
@@ -108,14 +168,35 @@ async function signOut() {
   STATE.income = []; STATE.expenses = []; STATE.credits = [];
   document.getElementById('app').style.display = 'none';
   document.getElementById('authScreen').classList.remove('hidden');
+  showAuthForms();
 }
 
 function translateAuthError(msg) {
-  if (msg.includes('Invalid login')) return 'Неверный email или пароль';
-  if (msg.includes('Email not confirmed')) return 'Подтвердите email перед входом';
-  if (msg.includes('already registered')) return 'Email уже зарегистрирован';
-  if (msg.includes('rate limit')) return 'Слишком много попыток, подождите';
+  if (!msg) return 'Неизвестная ошибка';
+  const m = msg.toLowerCase();
+  if (m.includes('invalid login') || m.includes('invalid_credentials'))   return 'Неверный email или пароль';
+  if (m.includes('email not confirmed'))  return 'Сначала подтвердите email — проверьте почту';
+  if (m.includes('already registered') || m.includes('user already registered')) return 'Этот email уже зарегистрирован — войдите';
+  if (m.includes('rate limit') || m.includes('over_email_send_rate_limit')) return 'Слишком много попыток, подождите несколько минут';
+  if (m.includes('failed to fetch') || m.includes('networkerror'))         return 'Ошибка сети — проверьте URL Supabase и интернет';
+  if (m.includes('invalid api key') || m.includes('apikey'))               return 'Неверный Anon Key — проверьте настройки';
+  if (m.includes('signup_disabled'))  return 'Регистрация отключена в настройках Supabase';
+  console.error('Auth error raw:', msg);
   return msg;
+}
+
+function setupAuthListeners() {
+  if (!supabase) return;
+  let appBooted = false;
+  supabase.auth.onAuthStateChange(async (event, session) => {
+    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && !appBooted) {
+      appBooted = true;
+      currentUser = session.user;
+      await bootApp();
+    } else if (event === 'SIGNED_OUT') {
+      appBooted = false;
+    }
+  });
 }
 
 // ======================== DB OPERATIONS ========================
@@ -763,22 +844,31 @@ window.addEventListener('load', async () => {
   const curMonth = getCurrentMonth();
   ['incomeMonthFilter','expMonthFilter'].forEach(id => { const el=document.getElementById(id); if(el) el.value=curMonth; });
 
+  // Wire up buttons (not onclick attrs to avoid conflicts)
+  document.getElementById('btnSaveConfig')  ?.addEventListener('click', saveConfig);
+  document.getElementById('btnSignIn')      ?.addEventListener('click', signIn);
+  document.getElementById('btnSignUp')      ?.addEventListener('click', signUp);
+  document.getElementById('btnReconfigure') ?.addEventListener('click', showConfigPanel);
+
+  // Enter key support
+  document.getElementById('loginPassword')?.addEventListener('keydown', e => { if (e.key === 'Enter') signIn(); });
+  document.getElementById('regPassword2') ?.addEventListener('keydown', e => { if (e.key === 'Enter') signUp(); });
+
   const ok = initSupabase();
 
   if (!ok) {
-    // Show config panel
-    document.getElementById('authConfig').style.display = 'block';
-    document.getElementById('authTab-login').style.display = 'none';
-    document.getElementById('authTab-register').style.display = 'none';
-    document.querySelector('.auth-box .tabs').style.display = 'none';
+    showConfigPanel();
     hideLoading();
     return;
   }
 
-  document.getElementById('authConfig').style.display = 'none';
+  // Config is saved → show forms
+  showAuthForms();
   showLoading('Проверка сессии...');
 
-  // Check existing session
+  // Register listeners before checking session
+  setupAuthListeners();
+
   const { data: { session } } = await supabase.auth.getSession();
   if (session) {
     currentUser = session.user;
@@ -786,17 +876,6 @@ window.addEventListener('load', async () => {
   } else {
     hideLoading();
   }
-
-  // Listen for auth changes
-  supabase.auth.onAuthStateChange(async (event, session) => {
-    if (event === 'SIGNED_IN' && session) {
-      currentUser = session.user;
-      await bootApp();
-    } else if (event === 'SIGNED_OUT') {
-      document.getElementById('app').style.display = 'none';
-      document.getElementById('authScreen').classList.remove('hidden');
-    }
-  });
 });
 
 async function bootApp() {

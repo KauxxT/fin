@@ -16,45 +16,10 @@
       <div class="auth-logo">◈ FinTrack</div>
       <p class="auth-sub">Учёт личных финансов</p>
 
-      <div class="tabs" style="margin-bottom:20px">
-        <button class="tab active" onclick="switchAuthTab('login', this)">Войти</button>
-        <button class="tab" onclick="switchAuthTab('register', this)">Регистрация</button>
-      </div>
-
-      <div id="authTab-login" class="auth-tab active">
+      <!-- Config panel (shown first if no URL/key saved) -->
+      <div id="authConfig" style="display:none">
+        <p style="color:var(--yellow);margin-bottom:14px">⚙️ Настройте подключение к Supabase</p>
         <div class="form-group">
-          <label>Email</label>
-          <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email">
-        </div>
-        <div class="form-group">
-          <label>Пароль</label>
-          <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
-        </div>
-        <button class="btn-primary" style="width:100%;margin-top:4px" onclick="signIn()">Войти</button>
-        <div id="loginError" class="auth-error"></div>
-      </div>
-
-      <div id="authTab-register" class="auth-tab">
-        <div class="form-group">
-          <label>Email</label>
-          <input type="email" id="regEmail" placeholder="you@example.com" autocomplete="email">
-        </div>
-        <div class="form-group">
-          <label>Пароль (минимум 6 символов)</label>
-          <input type="password" id="regPassword" placeholder="••••••••" autocomplete="new-password">
-        </div>
-        <div class="form-group">
-          <label>Повторите пароль</label>
-          <input type="password" id="regPassword2" placeholder="••••••••" autocomplete="new-password">
-        </div>
-        <button class="btn-primary" style="width:100%;margin-top:4px" onclick="signUp()">Создать аккаунт</button>
-        <div id="regError" class="auth-error"></div>
-        <div id="regSuccess" class="auth-success"></div>
-      </div>
-
-      <div class="auth-config" id="authConfig">
-        <p>⚙️ Сначала настройте подключение к Supabase</p>
-        <div class="form-group" style="margin-top:12px">
           <label>Supabase URL</label>
           <input type="text" id="cfgUrl" placeholder="https://xxxx.supabase.co">
         </div>
@@ -62,8 +27,50 @@
           <label>Anon Key</label>
           <input type="text" id="cfgKey" placeholder="eyJhbGc...">
         </div>
-        <button class="btn-primary" style="width:100%" onclick="saveConfig()">Сохранить и подключить</button>
+        <button class="btn-primary" style="width:100%" id="btnSaveConfig">Сохранить и подключить</button>
+        <div id="cfgError" style="color:var(--red);font-size:0.82rem;margin-top:8px"></div>
         <p style="font-size:0.75rem;color:var(--text3);margin-top:10px">Где взять? → supabase.com → ваш проект → Settings → API</p>
+      </div>
+
+      <!-- Auth forms (shown after config is saved) -->
+      <div id="authForms" style="display:none">
+        <div class="auth-tabs">
+          <button class="auth-tab-btn active" id="btnTabLogin" onclick="showAuthTab('login')">Войти</button>
+          <button class="auth-tab-btn" id="btnTabRegister" onclick="showAuthTab('register')">Регистрация</button>
+        </div>
+
+        <div id="authTab-login">
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="form-group">
+            <label>Пароль</label>
+            <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
+          </div>
+          <button class="btn-primary" style="width:100%;margin-top:4px" id="btnSignIn">Войти</button>
+          <div id="loginError" class="auth-error"></div>
+        </div>
+
+        <div id="authTab-register" style="display:none">
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" id="regEmail" placeholder="you@example.com" autocomplete="email">
+          </div>
+          <div class="form-group">
+            <label>Пароль (минимум 6 символов)</label>
+            <input type="password" id="regPassword" placeholder="••••••••" autocomplete="new-password">
+          </div>
+          <div class="form-group">
+            <label>Повторите пароль</label>
+            <input type="password" id="regPassword2" placeholder="••••••••" autocomplete="new-password">
+          </div>
+          <button class="btn-primary" style="width:100%;margin-top:4px" id="btnSignUp">Создать аккаунт</button>
+          <div id="regError" class="auth-error"></div>
+          <div id="regSuccess" class="auth-success"></div>
+        </div>
+
+        <button class="btn-reconfigure" id="btnReconfigure">Изменить настройки Supabase</button>
       </div>
     </div>
   </div>
