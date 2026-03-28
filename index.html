@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FinTrack — Личные финансы</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- AUTH SCREEN -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-box">
+      <div class="auth-logo">◈ FinTrack</div>
+      <p class="auth-sub">Учёт личных финансов</p>
+
+      <div class="tabs" style="margin-bottom:20px">
+        <button class="tab active" onclick="switchAuthTab('login', this)">Войти</button>
+        <button class="tab" onclick="switchAuthTab('register', this)">Регистрация</button>
+      </div>
+
+      <div id="authTab-login" class="auth-tab active">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>Пароль</label>
+          <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button class="btn-primary" style="width:100%;margin-top:4px" onclick="signIn()">Войти</button>
+        <div id="loginError" class="auth-error"></div>
+      </div>
+
+      <div id="authTab-register" class="auth-tab">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="regEmail" placeholder="you@example.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label>Пароль (минимум 6 символов)</label>
+          <input type="password" id="regPassword" placeholder="••••••••" autocomplete="new-password">
+        </div>
+        <div class="form-group">
+          <label>Повторите пароль</label>
+          <input type="password" id="regPassword2" placeholder="••••••••" autocomplete="new-password">
+        </div>
+        <button class="btn-primary" style="width:100%;margin-top:4px" onclick="signUp()">Создать аккаунт</button>
+        <div id="regError" class="auth-error"></div>
+        <div id="regSuccess" class="auth-success"></div>
+      </div>
+
+      <div class="auth-config" id="authConfig">
+        <p>⚙️ Сначала настройте подключение к Supabase</p>
+        <div class="form-group" style="margin-top:12px">
+          <label>Supabase URL</label>
+          <input type="text" id="cfgUrl" placeholder="https://xxxx.supabase.co">
+        </div>
+        <div class="form-group">
+          <label>Anon Key</label>
+          <input type="text" id="cfgKey" placeholder="eyJhbGc...">
+        </div>
+        <button class="btn-primary" style="width:100%" onclick="saveConfig()">Сохранить и подключить</button>
+        <p style="font-size:0.75rem;color:var(--text3);margin-top:10px">Где взять? → supabase.com → ваш проект → Settings → API</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP (hidden until auth) -->
+  <div id="app" style="display:none">
+
+    <!-- SIDEBAR -->
+    <nav class="sidebar" id="sidebar">
+      <div class="sidebar-logo">
+        <span class="logo-icon">◈</span>
+        <span class="logo-text">FinTrack</span>
+      </div>
+      <ul class="sidebar-nav">
+        <li><a href="#" class="nav-link active" data-page="dashboard"><span class="nav-icon">⬡</span>Дашборд</a></li>
+        <li><a href="#" class="nav-link" data-page="income"><span class="nav-icon">↑</span>Доходы</a></li>
+        <li><a href="#" class="nav-link" data-page="expenses"><span class="nav-icon">↓</span>Расходы</a></li>
+        <li><a href="#" class="nav-link" data-page="credits"><span class="nav-icon">⟳</span>Кредиты</a></li>
+        <li><a href="#" class="nav-link" data-page="analytics"><span class="nav-icon">◈</span>Аналитика</a></li>
+        <li><a href="#" class="nav-link" data-page="advice"><span class="nav-icon">✦</span>Советы</a></li>
+      </ul>
+      <div class="sidebar-bottom">
+        <div class="user-badge" id="userBadge"></div>
+        <div class="sync-status" id="syncStatus">● В сети</div>
+        <button class="btn-export" onclick="exportData()">⬇ Экспорт JSON</button>
+        <button class="btn-secondary" style="width:100%;margin-bottom:6px;font-size:0.82rem" onclick="signOut()">Выйти</button>
+        <button class="btn-clear-data" onclick="clearAllData()">Сбросить данные</button>
+      </div>
+    </nav>
+
+    <!-- MOBILE HEADER -->
+    <header class="mobile-header">
+      <button class="burger" id="burger" onclick="toggleSidebar()">
+        <span></span><span></span><span></span>
+      </button>
+      <span class="mobile-logo">◈ FinTrack</span>
+      <button class="mobile-add" id="mobileAddBtn">+</button>
+    </header>
+
+    <!-- OVERLAY -->
+    <div class="overlay" id="overlay" onclick="closeSidebar()"></div>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content" id="mainContent">
+
+      <!-- DASHBOARD -->
+      <section class="page active" id="page-dashboard">
+        <div class="page-header">
+          <h1>Дашборд</h1>
+          <span class="page-date" id="currentDate"></span>
+        </div>
+        <div class="summary-grid" id="summaryGrid"></div>
+        <div class="dash-grid">
+          <div class="card" id="recentTransactions">
+            <h3>Последние операции</h3>
+            <div id="recentList"></div>
+          </div>
+          <div class="card" id="creditsSummaryCard">
+            <h3>Кредиты & долги</h3>
+            <div id="creditsSummaryList"></div>
+          </div>
+        </div>
+        <div class="card" id="monthlyChart">
+          <h3>Доходы vs Расходы (6 месяцев)</h3>
+          <canvas id="barChart" height="200"></canvas>
+        </div>
+      </section>
+
+      <!-- INCOME -->
+      <section class="page" id="page-income">
+        <div class="page-header">
+          <h1>Доходы</h1>
+          <button class="btn-primary" onclick="openModal('incomeModal')">+ Добавить доход</button>
+        </div>
+        <div class="card">
+          <div class="filters-row">
+            <input type="month" id="incomeMonthFilter" class="filter-input" onchange="renderIncome()">
+            <input type="text" id="incomeSearchFilter" class="filter-input" placeholder="Поиск по компании..." oninput="renderIncome()">
+          </div>
+          <div id="incomeSummaryLine"></div>
+          <div id="incomeTable"></div>
+        </div>
+      </section>
+
+      <!-- EXPENSES -->
+      <section class="page" id="page-expenses">
+        <div class="page-header">
+          <h1>Расходы</h1>
+          <button class="btn-primary" onclick="openModal('expenseModal')">+ Добавить расход</button>
+        </div>
+        <div class="card">
+          <div class="filters-row">
+            <input type="month" id="expMonthFilter" class="filter-input" onchange="renderExpenses()">
+            <select id="expCategoryFilter" class="filter-input" onchange="renderExpenses()">
+              <option value="">Все категории</option>
+            </select>
+            <input type="text" id="expSearchFilter" class="filter-input" placeholder="Поиск по магазину..." oninput="renderExpenses()">
+          </div>
+          <div id="expSummaryLine"></div>
+          <div id="expTable"></div>
+        </div>
+        <div class="card">
+          <h3>Аналитика расходов по категориям</h3>
+          <canvas id="pieChart" height="300"></canvas>
+          <div id="categoryBreakdown"></div>
+        </div>
+      </section>
+
+      <!-- CREDITS -->
+      <section class="page" id="page-credits">
+        <div class="page-header">
+          <h1>Кредиты & Долги</h1>
+          <button class="btn-primary" onclick="openModal('creditModal')">+ Добавить кредит</button>
+        </div>
+        <div id="creditCards"></div>
+      </section>
+
+      <!-- ANALYTICS -->
+      <section class="page" id="page-analytics">
+        <div class="page-header"><h1>Аналитика</h1></div>
+        <div class="analytics-grid">
+          <div class="card">
+            <h3>Сбережения по месяцам</h3>
+            <canvas id="savingsChart" height="220"></canvas>
+          </div>
+          <div class="card">
+            <h3>Топ категорий расходов</h3>
+            <div id="topCategories"></div>
+          </div>
+          <div class="card full-width">
+            <h3>Тренд расходов</h3>
+            <canvas id="trendChart" height="180"></canvas>
+          </div>
+          <div class="card">
+            <h3>Ключевые метрики</h3>
+            <div id="keyMetrics"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADVICE -->
+      <section class="page" id="page-advice">
+        <div class="page-header"><h1>Умные советы</h1></div>
+        <div id="adviceList"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-spinner">◈</div>
+    <div class="loading-text">Загрузка...</div>
+  </div>
+
+  <!-- MODALS -->
+  <!-- Income Modal -->
+  <div class="modal-overlay" id="incomeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Добавить доход</h2>
+        <button class="modal-close" onclick="closeModal('incomeModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group"><label>Сумма (₸)</label><input type="number" id="incAmount" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Компания / Источник</label><input type="text" id="incCompany" placeholder="Название компании"></div>
+        <div class="form-group"><label>Категория</label>
+          <select id="incCategory">
+            <option>Зарплата</option><option>Фриланс</option><option>Инвестиции</option>
+            <option>Аренда</option><option>Подарок</option><option>Другое</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Дата</label><input type="date" id="incDate"></div>
+        <div class="form-group"><label>Примечание</label><input type="text" id="incNote" placeholder="Необязательно"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeModal('incomeModal')">Отмена</button>
+        <button class="btn-primary" onclick="addIncome()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Expense Modal -->
+  <div class="modal-overlay" id="expenseModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Добавить расход</h2>
+        <button class="modal-close" onclick="closeModal('expenseModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tabs">
+          <button class="tab active" onclick="switchExpTab('manual', this)">✍ Вручную</button>
+          <button class="tab" onclick="switchExpTab('items', this)">📋 По позициям</button>
+          <button class="tab" onclick="switchExpTab('qr', this)">📷 Камера</button>
+          <button class="tab" onclick="switchExpTab('file', this)">📁 Файл</button>
+        </div>
+        <!-- Manual -->
+        <div id="expTab-manual" class="exp-tab active">
+          <div class="form-group"><label>Название</label><input type="text" id="expName" placeholder="Что куплено?"></div>
+          <div class="form-group"><label>Магазин / Место</label><input type="text" id="expStore" placeholder="Где куплено?"></div>
+          <div class="form-group"><label>Сумма (₸)</label><input type="number" id="expAmount" placeholder="0" min="0"></div>
+          <div class="form-group"><label>Категория</label>
+            <select id="expCategory">
+              <option>Продукты</option><option>Транспорт</option><option>Развлечения</option>
+              <option>Здоровье</option><option>Одежда</option><option>Коммунальные услуги</option>
+              <option>Рестораны</option><option>Техника</option><option>Образование</option><option>Другое</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Тип</label>
+            <select id="expType">
+              <option value="once">Единоразовая</option>
+              <option value="recurring">Регулярная</option>
+            </select>
+          </div>
+          <div class="form-group" id="recurringFields" style="display:none">
+            <label>Повторять каждые (дней)</label>
+            <input type="number" id="expRecurDays" placeholder="30" min="1">
+          </div>
+          <div class="form-group"><label>Дата</label><input type="date" id="expDate"></div>
+        </div>
+        <!-- Items -->
+        <div id="expTab-items" class="exp-tab">
+          <div class="form-group"><label>Магазин</label><input type="text" id="itemsStore" placeholder="Название магазина"></div>
+          <div class="form-group"><label>Дата</label><input type="date" id="itemsDate"></div>
+          <div id="itemsList">
+            <div class="item-row">
+              <input type="text" placeholder="Название" class="item-name">
+              <input type="number" placeholder="₸" class="item-price" min="0" oninput="updateItemsTotal()">
+              <input type="number" placeholder="кол." class="item-qty" min="1" value="1" oninput="updateItemsTotal()">
+              <button onclick="removeItemRow(this)" class="btn-remove">✕</button>
+            </div>
+          </div>
+          <button class="btn-secondary small" onclick="addItemRow()">+ Добавить позицию</button>
+          <div class="items-total" id="itemsTotal">Итого: ₸0</div>
+        </div>
+        <!-- QR -->
+        <div id="expTab-qr" class="exp-tab">
+          <div class="qr-section">
+            <div class="qr-icon">📷</div>
+            <p>Сфотографируйте чек для ввода данных.</p>
+            <input type="file" id="receiptImageInput" accept="image/*" capture="environment" style="display:none" onchange="processReceiptImage(event)">
+            <button class="btn-primary" onclick="document.getElementById('receiptImageInput').click()">Открыть камеру</button>
+            <div id="qrPreview"></div>
+            <div id="qrResult"></div>
+          </div>
+        </div>
+        <!-- File -->
+        <div id="expTab-file" class="exp-tab">
+          <div class="file-upload-zone" id="fileDropZone" ondragover="event.preventDefault()" ondrop="handleFileDrop(event)">
+            <div class="upload-icon">📄</div>
+            <p>Перетащите файл сюда или нажмите для выбора</p>
+            <small>Поддерживаются: CSV, TXT, JSON</small>
+            <input type="file" id="fileInput" accept=".csv,.txt,.json" onchange="handleFileUpload(event)" style="display:none">
+            <button class="btn-secondary" onclick="document.getElementById('fileInput').click()">Выбрать файл</button>
+          </div>
+          <div id="fileResult"></div>
+          <div id="fileFormatHelp">
+            <h4>Формат CSV:</h4>
+            <code>название,магазин,сумма,категория,дата<br>Хлеб,Magnum,250,Продукты,2024-01-15</code>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeModal('expenseModal')">Отмена</button>
+        <button class="btn-primary" onclick="addExpense()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Credit Modal -->
+  <div class="modal-overlay" id="creditModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Добавить кредит</h2>
+        <button class="modal-close" onclick="closeModal('creditModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group"><label>Название</label><input type="text" id="credName" placeholder="Ипотека, автокредит..."></div>
+        <div class="form-group"><label>Банк / Кредитор</label><input type="text" id="credBank" placeholder="Название банка"></div>
+        <div class="form-group"><label>Общий долг (₸)</label><input type="number" id="credTotal" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Остаток долга (₸)</label><input type="number" id="credBalance" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Ежемесячный платёж (₸)</label><input type="number" id="credMonthly" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Минимальный платёж (₸)</label><input type="number" id="credMinPayment" placeholder="0" min="0"></div>
+        <div class="form-group"><label>Процентная ставка (%)</label><input type="number" id="credRate" placeholder="12.5" min="0" step="0.1"></div>
+        <div class="form-group"><label>Тип платежа</label>
+          <select id="credPayType">
+            <option value="monthly">Ежемесячно</option>
+            <option value="days">Каждые N дней</option>
+          </select>
+        </div>
+        <div class="form-group" id="credDaysField" style="display:none">
+          <label>Каждые (дней)</label>
+          <input type="number" id="credDays" placeholder="30" min="1">
+        </div>
+        <div class="form-group"><label>Дата следующего платежа</label><input type="date" id="credNextDate"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeModal('creditModal')">Отмена</button>
+        <button class="btn-primary" onclick="addCredit()">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Income -->
+  <div class="modal-overlay" id="editIncomeModal">
+    <div class="modal">
+      <div class="modal-header"><h2>Редактировать доход</h2><button class="modal-close" onclick="closeModal('editIncomeModal')">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="editIncId">
+        <div class="form-group"><label>Сумма (₸)</label><input type="number" id="editIncAmount"></div>
+        <div class="form-group"><label>Компания</label><input type="text" id="editIncCompany"></div>
+        <div class="form-group"><label>Категория</label><select id="editIncCategory"><option>Зарплата</option><option>Фриланс</option><option>Инвестиции</option><option>Аренда</option><option>Подарок</option><option>Другое</option></select></div>
+        <div class="form-group"><label>Дата</label><input type="date" id="editIncDate"></div>
+        <div class="form-group"><label>Примечание</label><input type="text" id="editIncNote"></div>
+      </div>
+      <div class="modal-footer"><button class="btn-secondary" onclick="closeModal('editIncomeModal')">Отмена</button><button class="btn-primary" onclick="saveEditIncome()">Сохранить</button></div>
+    </div>
+  </div>
+
+  <!-- Edit Expense -->
+  <div class="modal-overlay" id="editExpenseModal">
+    <div class="modal">
+      <div class="modal-header"><h2>Редактировать расход</h2><button class="modal-close" onclick="closeModal('editExpenseModal')">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="editExpId">
+        <div class="form-group"><label>Название</label><input type="text" id="editExpName"></div>
+        <div class="form-group"><label>Магазин</label><input type="text" id="editExpStore"></div>
+        <div class="form-group"><label>Сумма (₸)</label><input type="number" id="editExpAmount"></div>
+        <div class="form-group"><label>Категория</label><select id="editExpCategory"><option>Продукты</option><option>Транспорт</option><option>Развлечения</option><option>Здоровье</option><option>Одежда</option><option>Коммунальные услуги</option><option>Рестораны</option><option>Техника</option><option>Образование</option><option>Другое</option></select></div>
+        <div class="form-group"><label>Дата</label><input type="date" id="editExpDate"></div>
+      </div>
+      <div class="modal-footer"><button class="btn-secondary" onclick="closeModal('editExpenseModal')">Отмена</button><button class="btn-primary" onclick="saveEditExpense()">Сохранить</button></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js"></script>
+</body>
+</html>
